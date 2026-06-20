@@ -1,0 +1,13 @@
+*.aux
+*.swp
+*.pdf
+*.fdb_latexmk
+*.fls
+*.log
+*.gz
+*.ipynb
+*.npy
+*.txt
+*.svg
+*.png
+*.bbl
