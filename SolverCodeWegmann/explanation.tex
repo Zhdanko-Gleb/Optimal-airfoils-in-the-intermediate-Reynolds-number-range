@@ -1,0 +1,325 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{booktabs}
+\usepackage{listings}
+
+\definecolor{codebg}{RGB}{246,246,248}
+\definecolor{kw}{RGB}{0,90,160}
+\definecolor{cm}{RGB}{120,120,120}
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{kw}\bfseries,
+  commentstyle=\color{cm}\itshape,
+  breaklines=true, frame=single, framesep=4pt, language=Python,
+  showstringspaces=false, columns=fullflexible
+}
+
+\newcommand{\eu}{\mathrm{e}}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\Conj}{\mathcal{K}}      % conjugation operator
+\DeclareMathOperator{\Real}{Re}
+\DeclareMathOperator{\Imag}{Im}
+
+\title{\vspace{-1.2cm}Constructing exterior conformal maps:\\
+Theodorsen vs.\ Wegmann}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.0cm}
+
+\section{Setup common to both methods}
+
+Both methods compute the exterior map of a \emph{near-circle}: a smooth Jordan
+curve $\Gamma$ close to a circle, obtained from the airfoil by an explicit
+Karman--Trefftz (here Joukowsky, $n=2$) pre-map. We want the analytic map
+\[
+  g:\{|w|>1\}\longrightarrow \text{ext}(\Gamma),\qquad
+  g(w)=m\,w+c_0+\frac{c_1}{w}+\frac{c_2}{w^2}+\cdots,\quad m=g'(\infty)>0 .
+\]
+$m$ is the \emph{capacity} (conformal radius). The unknown is the
+\textbf{boundary correspondence}: which point of $\Gamma$ is the image of
+$\eu^{\ii t}$. Everything else (the Laurent coefficients $c_k$) follows from it
+by one FFT.
+
+The single analytic tool both methods share is the \textbf{conjugation
+operator} $\Conj$ (discrete Hilbert transform on the circle),
+\[
+  \Conj\!\big[\textstyle\sum_k a_k\cos kt + b_k\sin kt\big]
+  =\sum_k a_k\sin kt - b_k\cos kt,
+  \qquad \eu^{\ii k t}\mapsto -\ii\,\mathrm{sign}(k)\,\eu^{\ii k t}.
+\]
+For a function analytic and bounded in $|w|>1$ with boundary values $U+\ii V$,
+the real and imaginary parts are conjugate: $V=-\Conj U+\text{const}$.
+(Exterior sign; see Henrici Vol.~III ch.~16. This is \texttt{conjugate\_periodic}
+in the code.)
+
+\section{Theodorsen's method}
+
+Theodorsen parametrizes the near-circle in \textbf{polar form}
+$\zeta=\rho(\theta)\,\eu^{\ii\theta}$ and writes the map in terms of
+$\psi=\log\rho$. The correspondence is the function $\theta(\varphi)$ linking
+the circle angle $\varphi$ to the polar angle $\theta$ on $\Gamma$. Writing
+$\log\big(g(\eu^{\ii\varphi})/\eu^{\ii\varphi}\big)=\psi+\ii(\theta-\varphi)$
+and using that this is the boundary value of a function analytic in $|w|>1$,
+the conjugacy relation gives \textbf{Theodorsen's integral equation}:
+\begin{equation}
+  \boxed{\;\theta(\varphi)-\varphi \;=\; -\,\Conj\big[\psi(\theta(\varphi))\big]\;}
+  \tag{T}
+\end{equation}
+with $\psi$ known \emph{as a function of $\theta$}. This is a nonlinear
+equation because $\psi$ is evaluated at the unknown $\theta(\varphi)$. It is
+solved by fixed-point (Picard) iteration:
+\[
+  \theta^{(k+1)}(\varphi)=\varphi-\Conj\big[\psi\!\big(\theta^{(k)}(\varphi)\big)\big].
+\]
+
+\paragraph{The two structural limitations.}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+\item \textbf{Star-shapedness.} The polar form $\zeta=\rho(\theta)\eu^{\ii\theta}$
+  is single-valued only if every ray from the origin meets $\Gamma$ once, i.e.\
+  $\Gamma$ must be \emph{star-shaped} w.r.t.\ the chosen center. A
+  near-circle from a thin or highly cambered airfoil can fail this, and then
+  $\rho(\theta)$ does not even exist. (In the code this property is monitored
+  as \texttt{self.starlike}.)
+\item \textbf{Convergence (Warschawski's $\varepsilon$-condition).} The Picard
+  map is a contraction only if $\lvert\mathrm d\psi/\mathrm d\theta\rvert<1$
+  everywhere. For boundaries far from circular this fails and the iteration
+  diverges. Convergence, when it holds, is \emph{linear}.
+\end{enumerate}
+
+\section{Wegmann's method}
+
+Wegmann's two ideas remove \emph{both} limitations at once.
+
+\paragraph{Idea 1 --- arbitrary parametrization instead of polar.}
+The boundary is described by \emph{any} smooth $2\pi$-periodic
+parametrization $\eta(s)$ (in the code: an arclength cubic spline,
+\texttt{\_build\_spline}, later band-limited in \texttt{\_set\_grid}).
+A parametrization never fails to be single-valued, so \textbf{star-shapedness
+is irrelevant}. The unknown is the reparametrization $S(t)$ with
+\begin{equation}
+  g(\eu^{\ii t})=\eta\big(S(t)\big).
+  \tag{W0}
+\end{equation}
+
+\paragraph{Idea 2 --- Newton, not Picard.}
+Linearize (W0) about the current $S$ with a real correction $u(t)$,
+$\eta(S+u)\approx\eta(S)+\eta'(S)\,u$. One Newton step must find an
+exterior-analytic $h(w)=m\,w+O(1)$ ($m$ real) and a \emph{real} $u(t)$ with
+\begin{equation}
+  h(\eu^{\ii t}) \;=\; \underbrace{\eta(S)}_{\gamma(t)}
+                     \;+\; \underbrace{\eta'(S)}_{\delta(t)}\,u(t).
+  \tag{W1}
+\end{equation}
+Equation (W1) is a \textbf{linear Riemann--Hilbert problem}: a real linear
+combination of analytic boundary data, with the geometric coefficient
+$\delta=\eta'(S)$. This is the heart of the method.
+
+\subsection{Derivation of the Wegmann update (how (W1) is solved)}
+
+The trick is \emph{canonical factorization} of the coefficient $\delta$.
+Define the continuous, $2\pi$-periodic phase
+\begin{equation}
+  \theta(t)=\arg\delta(t)-t-\tfrac{\pi}{2}
+          =\arg\!\big(-\ii\,\delta(t)\,\eu^{-\ii t}\big).
+  \tag{W2}
+\end{equation}
+It \emph{is} continuous and single-valued because for a counter-clockwise
+Jordan curve $\arg\eta'(S(t))$ winds exactly once as $t$ runs over $[0,2\pi)$;
+the $-t$ subtracts that winding. (In the code the winding is checked: if it
+is not $\pm1$ the correspondence has \emph{folded} and a
+\texttt{\_FoldedCurveError} is raised.) Now build the factor
+\begin{equation}
+  p=\Conj\theta,\qquad q(t)=\eu^{\,p+\ii\theta}.
+  \tag{W3}
+\end{equation}
+Because $p=\Conj\theta$, the function $q$ is the boundary value of a
+function analytic and zero-free in $|w|>1$, and by construction
+$\delta/(\ii\,\eu^{\ii t}q)>0$ is real positive. Dividing (W1) by
+$\ii\,\eu^{\ii t}q$ turns the awkward complex coefficient into~$+1$. Taking
+the real part isolates $u$; the remaining analytic unknown is captured by
+\begin{equation}
+  A(t)=\Real\!\Big[\gamma(t)\,\eu^{-\ii t}/q(t)\Big],\qquad
+  \Phi = A + \ii\big(-\Conj A+\beta_0\big),
+  \tag{W4}
+\end{equation}
+where $\Phi$ is the exterior-analytic completion of $A$ (its imaginary part is
+the conjugate of its real part, up to the constant $\beta_0$). The
+normalization $m>0$ real fixes the free constant: matching the value at
+infinity, $\Phi(\infty)=\overline A+\ii\beta_0=m\,\eu^{-\ii\overline\theta}$
+(bars denote means), gives
+\begin{equation}
+  \beta_0=-\overline A\,\tan\overline\theta,\qquad
+  \boxed{\,m=\overline A/\cos\overline\theta\,}.
+  \tag{W5}
+\end{equation}
+Finally reconstruct $h$ and read off the (automatically real) correction:
+\begin{equation}
+  h=\eu^{\ii t}\,q\,\Phi,\qquad
+  u=\Real\!\Big[(h-\gamma)/\delta\Big],\qquad S\leftarrow S+\lambda u.
+  \tag{W6}
+\end{equation}
+
+\paragraph{Why this beats Theodorsen.}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item No polar form $\Rightarrow$ \textbf{no star-shapedness requirement}.
+\item Each step is a true Newton step for the analyticity residual, so
+  convergence is \textbf{quadratic} (Wegmann 1984), versus linear Picard.
+\item The contraction condition $|\mathrm d\psi/\mathrm d\theta|<1$ disappears;
+  Wegmann converges for boundaries on which Theodorsen diverges. The price is
+  two conjugations (FFTs) per step instead of one, and the factor
+  $\eu^{\Conj\theta}$, which amplifies high-frequency noise --- hence the
+  band-limiting and grid refinement in the code.
+\end{itemize}
+
+\subsection{Equation-by-equation correspondence}
+
+\begin{center}\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Theodorsen} & \textbf{Wegmann}\\
+\midrule
+boundary repr.\ & polar $\rho(\theta)\eu^{\ii\theta}$ & arbitrary $\eta(s)$\\
+unknown & $\theta(\varphi)$ & reparametrization $S(t)$\\
+governing eq. & $\theta-\varphi=-\Conj\psi$ \;(T) & lin.\ RH problem (W1) per step\\
+iteration & Picard (fixed point) & Newton (canonical factorization)\\
+convergence & linear, needs $|\psi'|<1$ & quadratic, smooth $\Gamma$ only\\
+geometry limit & star-shaped only & none\\
+conjugations/step & 1 & 2\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Code walkthrough (\texttt{wegmann\_foil.py})}
+
+The class \texttt{WegmannFoil} runs the pipeline
+$w\text{-plane}\xrightarrow{g}\zeta\text{-plane (near-circle)}
+\xrightarrow{\text{KT}}z\text{-plane (airfoil)}$. The constructor
+(\texttt{\_\_init\_\_}) calls the stages in order; each maps to the math above.
+
+\paragraph{Conjugation operator --- \texttt{conjugate\_periodic} (l.\,73).}
+Implements $\Conj$ exactly via \texttt{rfft}: multiply mode $k$ by $-\ii$
+(positive frequencies), kill the mean and the Nyquist mode (no well-defined
+conjugate). This is the $\Conj$ used everywhere in (T), (W3), (W4).
+
+\paragraph{Stage 1 --- input \& normalization (\texttt{\_load}, \texttt{\_normalize}, l.\,158--303).}
+Reads Selig coordinates, then places the trailing edge at $z=+2$ and the front
+critical point at $z=-2$ with one complex affine map
+$z'=s\,(z-p_\ast)-2$. \texttt{\_te\_index} finds the TE as the sharpest corner
+near the chord ends; \texttt{\_circle\_fit} (Kasa least squares) locates the
+nose curvature so the singular point $-2$ sits \emph{inside} the nose, never on
+the boundary. Orientation is forced counter-clockwise via the shoelace area
+(needed for the branch pinning next).
+
+\paragraph{Stage 2 --- Karman--Trefftz pre-map (\texttt{\_choose\_exponent},
+\texttt{\_kt\_inverse\_boundary}, \texttt{\_premap}, l.\,308--404).}
+Maps the airfoil boundary to the near-circle nodes $\zeta$. The exponent is
+$n=2-\tau/\pi$ ($\tau=$ TE angle) to remove the corner exactly, or $n=2$ for
+plain Joukowsky $z=\zeta+1/\zeta$. The inverse $((z-2)/(z+2))^{1/n}$ is
+multivalued; \texttt{\_kt\_inverse\_boundary} continues it analytically by
+\texttt{np.unwrap}-ing the argument along the node sequence rather than using a
+fixed branch --- essential because a cambered lower surface crosses the cut
+$(-2,2)$. \texttt{\_premap} records \texttt{self.starlike} as a diagnostic (the
+property Theodorsen would require; Wegmann ignores it).
+
+\paragraph{Stage 3 --- boundary representation (\texttt{\_build\_spline},
+\texttt{\_set\_grid}, \texttt{\_eta}, \texttt{\_eta\_prime}, l.\,412--491).}
+This is \textbf{Idea 1}. \texttt{\_build\_spline} builds the periodic arclength
+cubic spline $\eta(s)$ (and a parallel spline of the airfoil boundary, so
+$z$-plane values are obtained branch-free, never through the multivalued
+forward KT map). \texttt{\_set\_grid} resamples on a uniform grid, FFTs, and
+applies a smooth spectral filter $\exp(-36(|k|/k_{\text{cut}})^{10})$: a cubic
+spline has only algebraically decaying Fourier tails, which the factor
+$\eu^{\Conj\theta}$ would amplify into $O(10^{-3})$ noise. \texttt{\_eta} and
+\texttt{\_eta\_prime} evaluate $\eta(S)$ and $\eta'(S)=\delta$ from the
+band-limited Laurent coefficients (\texttt{\_horner}).
+
+\paragraph{Stage 4 --- the Wegmann step (\texttt{\_step}, l.\,581--609).}
+This is (W2)--(W6), line for line:
+\begin{lstlisting}
+gamma, delta = self._curve(S, tau)            # gamma=eta(S), delta=eta'(S)
+ang  = np.angle(-1j * delta * np.exp(-1j*t))  # (W2): arg(-i*delta*e^{-it})
+th   = np.unwrap(...) ; theta = th[:-1]        # continuous phase theta(t)
+# winding check: |th[-1]-th[0]| ~ 2pi  =>  folded  => _FoldedCurveError
+p = conjugate_periodic(theta)                  # (W3): p = K theta
+q = np.exp(p + 1j*theta)                        #        q = e^{p+i theta}
+A = (gamma * np.exp(-1j*t) / q).real           # (W4): A = Re[gamma e^{-it}/q]
+m = A.mean() / np.cos(theta.mean())            # (W5): capacity m
+beta0 = -A.mean() * np.tan(theta.mean())       #        constant beta0
+Phi = A + 1j*(-conjugate_periodic(A) + beta0)  # (W4): exterior completion
+h = np.exp(1j*t) * q * Phi                       # (W6): h = e^{it} q Phi
+u = ((h - gamma) / delta).real                  #        real Newton update u
+\end{lstlisting}
+The two \texttt{conjugate\_periodic} calls are the two FFT conjugations per
+step. \texttt{m<=0} or $\cos\overline\theta\approx0$ signal a broken
+orientation/branch and raise \texttt{\_FoldedCurveError}.
+
+\paragraph{Stage 5 --- damped Newton \& globalization
+(\texttt{\_defect}, \texttt{\_newton}, \texttt{\_solve\_level},
+\texttt{\_solve\_wegmann}, l.\,568--743).}
+\texttt{\_defect} is the line-search merit: the $\ell_2$ norm of the Fourier
+modes that an exterior-analytic $m\,w+O(1)$ \emph{must not} contain
+($\eu^{\ii k t}$, $k\ge2$, and $\Imag$ of the $k=1$ mode). The Wegmann $u$ is
+the exact Newton direction for this residual, so it is a valid merit (unlike
+$\max|u|$). \texttt{\_newton} runs the damped step $S\leftarrow S+\lambda u$,
+backtracking $\lambda$ while keeping $S$ \emph{monotone} (\texttt{\_monotone})
+and the defect decreasing. If direct Newton stalls, \texttt{\_solve\_level}
+switches to \textbf{homotopy continuation}: a family $\eta_\tau$ from the
+dominant circle ($\tau=0$, solved exactly in one step) to the full curve
+($\tau=1$), via \texttt{\_curve\_coefs}, walking $S$ into the Newton basin.
+\texttt{\_solve\_wegmann} is the outer driver: it doubles the internal grid $N$
+until the residual is consistent with the analyticity defect (controlling the
+$\eu^{\Conj\theta}$ amplification).
+
+\paragraph{Stage 6 --- post-processing (\texttt{\_postprocess}, l.\,748--788).}
+One FFT of $\gamma=\eta(S)$ gives the Laurent coefficients: \texttt{m1}$=G[1]$
+($\approx m$), \texttt{c} the negative-power coefficients. The forbidden modes
+$G[2{:}N/2]$ give \texttt{analyticity\_residual}, the a~posteriori accuracy of
+the map. The same is done for the composed airfoil map $z(w)$ (coefficients
+\texttt{d}). \texttt{eta\_t} is the TE preimage angle (the zero-lift direction).
+
+\paragraph{Stage 7 --- evaluation (\texttt{zeta\_of\_w}, \texttt{z\_of\_w},
+\texttt{dz\_dw}, \texttt{full\_laurent\_coefficients}, l.\,793--898).}
+Evaluate $g$, $z=g+1/g$ (for $n=2$, branch-free) or the $z$-series (general
+$n$), and their derivatives by Horner on the Laurent series, for any
+$|w|\ge1$. \texttt{from\_near\_circle} (l.\,901) exposes the pure exterior map
+of \emph{any} smooth Jordan curve, skipping the airfoil machinery --- the
+clearest demonstration that the curve \emph{need not be star-shaped}.
+
+\section{Practical notes}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item Wegmann needs a \emph{smooth} boundary (the convergence theory assumes
+  $\Gamma\in C^{1,\alpha}$); the KT pre-map with $n=2-\tau/\pi$ supplies that by
+  removing the TE corner. Plain $n=2$ leaves a half-angle corner on the
+  near-circle and degrades convergence.
+\item The dangerous step numerically is $q=\eu^{\Conj\theta}$: $\Conj\theta$
+  can reach several units, so $\eu^{\Conj\theta}$ magnifies any spectral noise.
+  Band-limiting (\texttt{\_set\_grid}) and adaptive grid refinement
+  (\texttt{\_solve\_wegmann}) exist precisely to keep this clean --- a known
+  feature of all FFT-based Wegmann implementations.
+\item Honest caveat: Wegmann is \emph{not} universally superior. On benign,
+  comfortably star-shaped near-circles Theodorsen is simpler and one
+  conjugation cheaper per step; Wegmann's advantage shows on geometries that
+  violate star-shapedness or the $\varepsilon$-condition, exactly the cases
+  this code targets.
+\end{itemize}
+
+\paragraph{Key references.}
+Wegmann, \emph{Numer.\ Math.}\ \textbf{30} (1978) 453; \textbf{44} (1984) 435;
+and the survey in \emph{Handbook of Complex Analysis: Geometric Function
+Theory} vol.~2 (Elsevier 2005). Henrici, \emph{Applied and Computational
+Complex Analysis} vol.~III (Wiley 1986), ch.~16. Gutknecht,
+\emph{SIAM J.\ Sci.\ Stat.\ Comput.}\ \textbf{4} (1983) 1 (Theodorsen vs.\
+Newton/Wegmann in practice). Theodorsen, NACA TR-411 (1931); Theodorsen \&
+Garrick, NACA TR-452 (1934). Warschawski, \emph{Quart.\ Appl.\ Math.}\
+\textbf{3} (1945) 12 (the $\varepsilon$-condition).
+
+\end{document}

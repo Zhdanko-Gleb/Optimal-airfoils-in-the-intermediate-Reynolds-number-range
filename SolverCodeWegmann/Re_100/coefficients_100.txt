@@ -1,0 +1,1 @@
+For Re = 100, lift coefficient = 1.1460163978115898, drag coefficient = 0.5213050889009152
