@@ -311,25 +311,22 @@ if __name__ == "__main__":
 
     r_max = 3
     s_max = 3.29
-    #N_r = 450, N_S = 600 -> N_r = x, N_S = 4/3 x 
     N_r = 450
     N_s = int(4*N_r /3)
-#0 0.0 0.9999999 -0.266
     shift_x = 0
 # shift_y = 0
     A =  0.025000
-    for eps in [1e-7, 1e-4, 1e-2, 5e-2]:
-        shift_y = np.sqrt(A/(2-A))
-        k = np.sqrt(1-shift_y**2) - eps
-        # shift_y = 0.3
-        # shift_x = -0.1
-        # k = 0.85
-        angle_of_attack = -0.139626
-        Re = 1000
-        target_value = run_solver_multi_level_adaptive(A_param = A, C_param= angle_of_attack,
-            shift_x=shift_x, shift_y=shift_y, k=k, N_r=N_r, N_s=N_s, Re=Re,
-            angle_of_attack=angle_of_attack, r_max=r_max, s_max=s_max,
-            threshold_moderate=20)
+    shift_y = np.sqrt(A/(2-A))
+    k = np.sqrt(1-shift_y**2) - 1e-7
+    # shift_y = 0.3
+    # shift_x = -0.1
+    # k = 0.85
+    angle_of_attack = -0.139626
+    Re = 1000
+    target_value = run_solver_multi_level_adaptive(A_param = A, C_param= angle_of_attack,
+        shift_x=shift_x, shift_y=shift_y, k=k, N_r=N_r, N_s=N_s, Re=Re,
+        angle_of_attack=angle_of_attack, r_max=r_max, s_max=s_max,
+        threshold_moderate=20)
 
 
-        print(f'Initial parameters: {k}, Target Value = {target_value}')
+    print(f'Initial parameters: {k}, Target Value = {target_value}')

@@ -148,8 +148,8 @@ a_coeffs  = coeffs['a_monic']
 angle_of_attack = -np.deg2rad(16)
 detJ, dr, ds, mapped_z,ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega,A,B = initialise(
             N_r, N_s, r_max, s_max, angle_of_attack, a_coeffs,c0,0)
-psi = np.load(f'/Users/gz/Documents/Papers/LowReynoldsDesign/SolverCodeWegmann/Re_{Re_looking}/psi_solution.npy')
-omega = np.load(f'/Users/gz/Documents/Papers/LowReynoldsDesign/SolverCodeWegmann/Re_{Re_looking}/omega_solution.npy')
+psi = np.load(f'...')
+omega = np.load(f'...')
 dpsidr = ddr @ psi
 dpsids = dds @ psi
 u_mag_squared = (dpsidr**2 + dpsids**2) / detJ  # Element-wise operations

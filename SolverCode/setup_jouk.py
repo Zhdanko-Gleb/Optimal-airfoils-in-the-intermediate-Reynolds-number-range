@@ -86,22 +86,16 @@ def initialise(N_r,N_s,Re,r_max,s_max,shift_x,shift_y,k,angle_of_attack):
     dds = kron(d1s, eye(N_r))   
     ddr2 = kron(eye(N_s),d2r)
     dds2 = kron(d2s,eye(N_r))
-    # drs = kron(d1s,d1r)
-    # dr2s = kron(d1s,d2r)
 
     Laplace = ddr2 + dds2
 
     inner_radius = 1
     a_exp = 2*np.pi/s_max
     z_0 = shift_x + 1j*shift_y
-    #cut_angle = -np.pi/2   # or any desired angle in radians
     cut_angle = np.pi / N_s  # shifts grid by half-cell, keeping LE/TE midway between grid points
     z_comp = inner_radius*np.exp(a_exp*rr_flat + 1j*(a_exp*ss_flat + cut_angle)) + z_0
-   # z_comp = inner_radius*np.exp(a_exp*rr_flat + 1j*a_exp*ss_flat)  + z_0
-   # z_comp_streamfunction = inner_radius*np.exp(a_exp*rr_flat + 1j*a_exp*ss_flat) * np.exp(1j*angle_of_attack) + z_0
     z_comp_streamfunction = inner_radius*np.exp(a_exp*rr_flat + 1j*(a_exp*ss_flat + cut_angle)) * np.exp(1j*angle_of_attack) + z_0
     inner_boundary = np.arange(0, N_s * N_r, N_r, dtype=np.int64)
-    # outer_boundary = np.arange(N_r - 1, N_s * N_r, N_r, dtype=np.int64)
     mapped_z = Jouk_transform(z_comp,k=k)
     airfoil_boundary = mapped_z[inner_boundary]
     x_coords = airfoil_boundary.real
@@ -110,37 +104,24 @@ def initialise(N_r,N_s,Re,r_max,s_max,shift_x,shift_y,k,angle_of_attack):
     chord_length = abs(airfoil_boundary[index_te] - airfoil_boundary[index_le])
     print(chord_length)
     mapped_z = mapped_z/chord_length* np.exp(1j*angle_of_attack)
-    #mapped_z = mapped_z/chord_length
     prejacobian = calculate_phi_prime(z_comp,k=k)*a_exp*(z_comp - z_0)/chord_length*np.exp(1j*angle_of_attack)
-    #prejacobian = calculate_phi_prime(z_comp,k=k)*a_exp*z_comp/chord_length
     A = prejacobian.real
     B = prejacobian.imag
-    # A_diag = diags(A, 0, format='csr')
-    # B_diag = diags(B, 0, format='csr')
     detJ = A**2 + B**2
     jac_inv = diags(1.0/detJ, 0, format='csr')
 
     inner_boundary = np.arange(0, N_s * N_r, N_r, dtype=np.int64)
-    # outer_boundary = np.arange(N_r - 1, N_s * N_r, N_r, dtype=np.int64)
     
     L_with_jac = jac_inv @ Laplace
     if k == 0: 
         gamma = 0
     else: 
         gamma = np.real(-2*np.pi*1j*((k-z_0)*np.exp(-1j*angle_of_attack)-1/((k-z_0)*np.exp(-1j*angle_of_attack))))
-
-    #f = (z_comp - z_0 + 1/(z_comp-z_0)) - 1j*gamma/(2*np.pi) * np.log((z_comp-z_0))
     
     f = np.exp(-1j*0)*(z_comp_streamfunction - z_0 + np.exp(2*1j*0)/(z_comp_streamfunction-z_0)) - 1j*gamma/(2*np.pi) * np.log((z_comp_streamfunction-z_0)*np.exp(-1j*0))
-    #psi = np.imag(f)
-    #f_rotated = f * np.exp(1j*angle_of_attack)
-    #f = (mapped_z + 1/(mapped_z)) - 1j*gamma/(2*np.pi) * np.log(mapped_z)
    
     psi = np.imag(f)
-    #psi = np.imag(f)
     omega = -L_with_jac @ psi
-
-    # outter_boundary_psi = boundary_condition_psi_r1(mapped_z, angle_of_attack=0)
 
     return detJ, dr, ds, mapped_z,ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega,A,B
 
@@ -152,7 +133,6 @@ def get_something(psi,omega,ddr,dds,Laplace,detJ,Re):
     dpsids = dds @ psi
     rhs1 = -1/Re* Laplace@omega + (dpsids * dwdr - dpsidr * dwds)
     rhs2 = -Laplace@psi - detJ*omega
-    # rhs3 = -omega - jac_inv@ddr2@psi
     return dwdr, dwds, dpsidr, dpsids, rhs1, rhs2
 
 def first_derivative_operators(A_diag,B_diag,jac_inv,ddr,dds): 

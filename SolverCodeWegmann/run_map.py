@@ -71,10 +71,6 @@ def read_airfoil_file(datFileName):
     first_point = datPoints[0].split()
     last_point = datPoints[-1].split()
     
-    # if (abs(float(first_point[0]) - float(last_point[0])) < 1e-6 and 
-    #     abs(float(first_point[1]) - float(last_point[1])) < 1e-6):
-    #     datPoints.pop(-1)
-    
     # Convert to coordinates
     coordinates = []
     for line in datPoints:
