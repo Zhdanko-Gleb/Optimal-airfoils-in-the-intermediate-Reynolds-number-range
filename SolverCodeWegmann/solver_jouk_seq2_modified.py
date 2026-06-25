@@ -1,3 +1,8 @@
+"""
+Adapted copy of SolverCode/solver_jouk_seq2_modified.py for the Wegmann/CST
+pipeline; see SolverCode/ for the documented reference version. Only the
+geometry input differs.
+"""
 import numpy as np
 from setup_theodorsen import initialise, assemble_newton_system_vectorized, get_something
 import os

@@ -1,3 +1,12 @@
+"""
+Damped Newton-Raphson solver with backtracking line search for the steady
+streamfunction-vorticity Navier-Stokes system (paper Sec. 2.5, Appendix A),
+plus a Reynolds-number continuation driver: each converged (psi, omega) seeds
+the next, higher Re. Writes solution arrays, coefficient files, and an optional
+CSV log of (parameters -> C_L, C_D and their pressure/friction split).
+
+Equation/section numbers refer to arXiv:2605.19468 (v2).
+"""
 import numpy as np
 from setup_jouk import initialise, assemble_newton_system_vectorized, get_something
 import os
@@ -9,6 +18,8 @@ from scipy.sparse.linalg import  splu
 import csv
 import shutil
 def boundary_condition_psi_r1(mapped_z, u_infinity=1, angle_of_attack=0):
+    # Far-field streamfunction of a uniform stream at angle of attack:
+    # psi = U (y cos a - x sin a). Used to set the outer-boundary data.
     x = mapped_z.real
     y = mapped_z.imag
     return u_infinity * (y * np.cos(angle_of_attack) - x * np.sin(angle_of_attack))
@@ -17,6 +28,12 @@ def line_search_armijo(psi, omega, delta_psi, delta_omega, gradient_dot_directio
                        ddr, dds, Laplace, jac_inv, Re, detJ,
                        N_r, N_s, dr, ds, B, A, angle_of_attack,
                        alpha_init=1.0, c1=1e-4, rho=0.3, max_iter=10, alpha_min=0.1):
+    """Backtracking line search for the damped step alpha^n of Eq. 14.
+
+    Accepts the largest alpha (halving from 1) that sufficiently decreases the
+    merit function 0.5||R||^2 (Armijo condition); falls back to alpha_min to
+    avoid stalling. Globalizes Newton when the iterate is far from the solution.
+    """
 
     alpha = alpha_init
     
@@ -62,8 +79,13 @@ def newtonstep_multi_level_adaptive(psi, omega, N_r, N_s, ddr, dds, Laplace, jac
                                     Re, dr, ds, iter, B, A, angle_of_attack,
                                     lu_factor=None,
                                     threshold_moderate=1e-4, X_old=None):
-    """
-    Single Newton step with LU decomposition and Armijo line search.
+    """One damped Newton step (Eqs. 14-15).
+
+    Assemble (A_csr, b), solve for the increment, then line-search the step.
+    Performance detail: the LU factorization is reused across iterations and
+    only refreshed every few steps -- more often (every 4) while the residual is
+    large and the Jacobian still changes, less often (every 26) once near the
+    solution.
     """
     # Compute derivatives and RHS
     dwdr, dwds, dpsidr, dpsids, rhs1, rhs2 = get_something(
@@ -101,7 +123,7 @@ def newtonstep_multi_level_adaptive(psi, omega, N_r, N_s, ddr, dds, Laplace, jac
     delta_psi = X[0::2]
     delta_omega = X[1::2]
     
-    # Compute directional derivative for line search: ∇F·d = -J^T*F·d = -F·(J*d) = -b·X
+    # directional derivative of the merit function along the step, = -b . delta
     gradient_dot_direction = -np.dot(b, X)
     
     # Armijo line search
@@ -131,6 +153,14 @@ def newtonmethod_multi_level_adaptive(N_r, N_s, Re, r_max, s_max, shift_x, shift
                                       angle_of_attack, path='Empty', 
                                       threshold_moderate=1e-4, psi_init=None, omega_init=None,
                                       grid_data=None):
+    """Newton iteration at a single Reynolds number until convergence.
+
+    Stops on a small increment norm (||delta X|| < 1e-8) and aborts if the
+    residual diverges (> 5e5). On success saves psi/omega and evaluates the
+    forces; on failure returns sentinel coefficients so the parameter sweep can
+    continue. Supports grid reuse and continuation (psi_init / omega_init) from
+    a lower Re.
+    """
     # Initialize grid only once
     if grid_data is None:
         (detJ, dr, ds, mapped_z, ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega, A, B) = initialise(
@@ -197,7 +227,7 @@ def newtonmethod_multi_level_adaptive(N_r, N_s, Re, r_max, s_max, shift_x, shift
     # Pack grid data for reuse
     grid_data_out = (detJ, dr, ds, mapped_z, ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega, A, B)
     
-    # MODIFIED: Return force components for CSV
+    # first return value is the endurance factor C_L^(3/2)/C_D (one of the objectives)
     return c_l**(1.5) / c_d, psi, omega, grid_data_out, c_l, c_d, C_Dp, C_Lp, C_Df, C_Lf
 
 
@@ -205,8 +235,14 @@ def run_solver_multi_level_adaptive(shift_x, shift_y, k, N_r=412, N_s=356, Re=10
                                     angle_of_attack=0, r_max=2.6, s_max=3.29, 
                                     threshold_moderate=1e-4, output_dir=None, resume_from_re=None,
                                     A_param=None, C_param=None, csv_lock=None, csv_dir='.', run_id='default'):
-    
-    # Define continuation sequence
+    """Reach a target Re by continuation through a sequence of lower Re (Sec. 2.5).
+
+    Each converged solution initializes the next. Handles resuming from a saved
+    Re, per-Re output subfolders, thread-safe CSV logging, and discarding the
+    run if a result is non-physical (c_l < 0).
+    """
+
+    # continuation ladder, solved in order up to the target Re
     re_sequence = [250,500,1000,1250,1500,2000,2250,2500,2750,3000]
    
     # Determine which Re values to compute
@@ -277,8 +313,8 @@ def run_solver_multi_level_adaptive(shift_x, shift_y, k, N_r=412, N_s=356, Re=10
         except Exception as e:
             print(f"\n!!! FAILED for Re={re_current}: {str(e)}")
             print(f"!!! Will continue with next Re using FRESH initialization (new grid)")
-            
-            # Reset EVERYTHING for next Re - including grid
+
+            # on solver failure, drop the grid + guess and restart the next Re from scratch
             psi_init = None
             omega_init = None
             grid_data = None  # Force fresh grid initialization
@@ -309,6 +345,9 @@ def run_solver_multi_level_adaptive(shift_x, shift_y, k, N_r=412, N_s=356, Re=10
 
 if __name__ == "__main__":
 
+    # Example run. The thickness parameter A sets the circle shift via
+    # shift_y = sqrt(A/(2-A)) (the inverse of Eq. 12) and k = sqrt(1-shift_y^2)
+    # - eps, i.e. the zero-thickness Joukowski limit. angle_of_attack is in radians.
     r_max = 3
     s_max = 3.29
     N_r = 450

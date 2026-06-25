@@ -1,3 +1,9 @@
+"""
+Same grid / operator / Newton-assembly machinery as SolverCode/setup_jouk.py,
+but the conformal map is a truncated series (Theodorsen_series and its
+derivative) instead of the closed-form Joukowski map. Everything downstream is
+identical. See SolverCode/setup_jouk.py for the documented reference version.
+"""
 import numpy as np
 from scipy.sparse import diags, eye, kron
 from scipy.sparse import coo_matrix

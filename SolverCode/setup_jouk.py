@@ -1,10 +1,26 @@
+"""
+Grid generation, conformal mapping, and Newton-system assembly for the
+streamfunction-vorticity Navier-Stokes solver (paper Sec. 2).
+
+The airfoil exterior is mapped to a rectangular (r, s) computational grid by a
+two-stage conformal map (Sec. 2.1, Fig. 1). All operators below act on that
+rectangular grid; the geometry enters only through the metric factor
+detJ = A^2 + B^2 with A = Re(phi' a z), B = Im(phi' a z).
+
+Equation/section numbers refer to arXiv:2605.19468 (v2).
+"""
 import numpy as np
 from scipy.sparse import diags, eye, kron
 from scipy.sparse import coo_matrix
 def Jouk_transform(z,k):
+    # Joukowski map phi(z) = z + k^2/z (z is already the shifted circle
+    # coordinate). Sends the unit circle to the airfoil contour; paper Sec. 2.3.
+    # k controls thickness -> 0 thickness (flat plate) at the upper bound in Eq. 5.
     return z  + k**2/(z)
 
 def calculate_phi_prime(z_comp,k):
+    # phi'(z) = 1 - k^2/z^2. Enters the map Jacobian A = Re(phi' a z),
+    # B = Im(phi' a z) used to transform the equations (Sec. 2.1).
     return (1 - k**2/(z_comp)**2)
 
 def boundary_condition_psi_r1(mapped_z,u_infinity = 1):
@@ -15,14 +31,20 @@ def boundary_condition_psi_r1(mapped_z,u_infinity = 1):
 
 
 def create_derivative_operators(N_r, N_s, dr, ds):
-    """Create first derivative operators for r and θ directions"""
-    
+    """Second-order finite-difference operators in r and s (paper Sec. 2.5).
+
+    r is bounded: central differences inside, one-sided 3-/4-point stencils at
+    the inner (airfoil) and outer (far-field) boundaries.
+    s is periodic: the j=0 and j=N_s-1 rows wrap around (corner entries below).
+    """
+
     main_diag = np.zeros(N_r)
     lower_diag = np.full(N_r - 1, -1/(2*dr))
     upper_diag = np.full(N_r - 1, 1/(2*dr))
-    
-    d1r = diags([lower_diag, main_diag, upper_diag], [-1, 0, 1], 
+
+    d1r = diags([lower_diag, main_diag, upper_diag], [-1, 0, 1],
                 shape=(N_r, N_r), format='lil')
+    # one-sided stencils at the r-boundaries (no wrap-around there)
     d1r[0,0] = -3.0/(2*dr)
     d1r[0,1] = 4.0/(2*dr)
     d1r[0,2] = -1.0/(2*dr)
@@ -38,6 +60,7 @@ def create_derivative_operators(N_r, N_s, dr, ds):
     
     d1s = diags([lower_diag, main_diag, upper_diag], [-1, 0, 1],
                 shape=(N_s, N_s), format='lil')
+    # periodic wrap in s
     d1s[0, -1] = -1.0/(2*ds)
     d1s[-1, 0] = 1.0/(2*ds)
     d1s = d1s.tocsr()
@@ -72,30 +95,44 @@ def create_derivative_operators(N_r, N_s, dr, ds):
     
     return d1r, d1s,d2r,d2s
 def initialise(N_r,N_s,Re,r_max,s_max,shift_x,shift_y,k,angle_of_attack):
+    """Build the grid, conformal map, derivative operators, and initial guess.
+
+    Returns the geometry metrics (detJ, A, B), grid spacings, mapped physical
+    coordinates, the (r,s) derivative operators (ddr, dds, Laplace), the
+    inverse-Jacobian operator, the inner-boundary index list, and the
+    potential-flow initial guess (psi, omega) for the Newton solver.
+    """
 
     r = np.linspace(0,r_max,N_r,dtype=np.float64)
     dr = r[1]-r[0]
+    # s is periodic, so the final point is dropped to avoid duplicating s=0
     s = np.linspace(0,s_max,N_s,endpoint=False,dtype=np.float64)
     ds = s[1] - s[0]
 
     rr,ss = np.meshgrid(r,s)
     rr_flat = rr.flatten()
     ss_flat = ss.flatten()
+    # lift the 1-D stencils to the 2-D grid; Laplace = d^2/dr^2 + d^2/ds^2
     d1r, d1s,d2r,d2s = create_derivative_operators(N_r, N_s, dr, ds)
-    ddr = kron(eye(N_s), d1r) 
-    dds = kron(d1s, eye(N_r))   
+    ddr = kron(eye(N_s), d1r)
+    dds = kron(d1s, eye(N_r))
     ddr2 = kron(eye(N_s),d2r)
     dds2 = kron(d2s,eye(N_r))
 
     Laplace = ddr2 + dds2
 
     inner_radius = 1
+    # stretching a of the first map z = exp(a(r+i s)); larger a => larger domain
     a_exp = 2*np.pi/s_max
     z_0 = shift_x + 1j*shift_y
-    cut_angle = np.pi / N_s  # shifts grid by half-cell, keeping LE/TE midway between grid points
+    # rotate the angular grid by half a cell so the leading/trailing edges sit
+    # between grid points, not on them (avoids sampling the sharp TE exactly)
+    cut_angle = np.pi / N_s
+    # (r,s) -> annulus -> circle shifted to z_0 (two-stage map, Sec. 2.1 / Fig. 1)
     z_comp = inner_radius*np.exp(a_exp*rr_flat + 1j*(a_exp*ss_flat + cut_angle)) + z_0
     z_comp_streamfunction = inner_radius*np.exp(a_exp*rr_flat + 1j*(a_exp*ss_flat + cut_angle)) * np.exp(1j*angle_of_attack) + z_0
     inner_boundary = np.arange(0, N_s * N_r, N_r, dtype=np.int64)
+    # annulus -> physical airfoil via the Joukowski map
     mapped_z = Jouk_transform(z_comp,k=k)
     airfoil_boundary = mapped_z[inner_boundary]
     x_coords = airfoil_boundary.real
@@ -103,29 +140,42 @@ def initialise(N_r,N_s,Re,r_max,s_max,shift_x,shift_y,k,angle_of_attack):
     index_te = np.argmax(x_coords)
     chord_length = abs(airfoil_boundary[index_te] - airfoil_boundary[index_le])
     print(chord_length)
+    # normalize to unit chord and rotate by the angle of attack (Eq. 6)
     mapped_z = mapped_z/chord_length* np.exp(1j*angle_of_attack)
+    # A, B, detJ are the Jacobian of the full composite map, d(x,y)/d(r,s) (Sec. 2.1)
     prejacobian = calculate_phi_prime(z_comp,k=k)*a_exp*(z_comp - z_0)/chord_length*np.exp(1j*angle_of_attack)
     A = prejacobian.real
     B = prejacobian.imag
     detJ = A**2 + B**2
+    # 1/detJ: the Laplacian transforms as (1/detJ) * Lap_{r,s} under the map (Eq. 2)
     jac_inv = diags(1.0/detJ, 0, format='csr')
 
     inner_boundary = np.arange(0, N_s * N_r, N_r, dtype=np.int64)
-    
+
     L_with_jac = jac_inv @ Laplace
-    if k == 0: 
+    # circulation fixed by the Kutta condition (finite velocity at the TE);
+    # k==0 is the symmetric case with zero circulation
+    if k == 0:
         gamma = 0
-    else: 
+    else:
         gamma = np.real(-2*np.pi*1j*((k-z_0)*np.exp(-1j*angle_of_attack)-1/((k-z_0)*np.exp(-1j*angle_of_attack))))
-    
+
+    # complex potential of flow past the shifted circle
     f = np.exp(-1j*0)*(z_comp_streamfunction - z_0 + np.exp(2*1j*0)/(z_comp_streamfunction-z_0)) - 1j*gamma/(2*np.pi) * np.log((z_comp_streamfunction-z_0)*np.exp(-1j*0))
-   
+
+    # potential-flow seed for Newton at low Re (Sec. 2.5): psi0 = Im(f), omega0 = -Lap psi0
     psi = np.imag(f)
     omega = -L_with_jac @ psi
 
     return detJ, dr, ds, mapped_z,ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega,A,B
 
 def get_something(psi,omega,ddr,dds,Laplace,detJ,Re):
+    """Current residuals of the two governing equations at (psi, omega).
+
+    rhs1 : vorticity transport, -(1/Re)Lap omega + (psi_s w_r - psi_r w_s)  (Eq. 4, top)
+    rhs2 : Poisson coupling,     -Lap psi - detJ * omega                    (Eq. 4, bottom)
+    The assembler turns these into the Newton right-hand side (Eqs. 15b, 15c).
+    """
 
     dwdr = ddr @ omega
     dwds = dds @ omega
@@ -135,11 +185,20 @@ def get_something(psi,omega,ddr,dds,Laplace,detJ,Re):
     rhs2 = -Laplace@psi - detJ*omega
     return dwdr, dwds, dpsidr, dpsids, rhs1, rhs2
 
-def first_derivative_operators(A_diag,B_diag,jac_inv,ddr,dds): 
+def first_derivative_operators(A_diag,B_diag,jac_inv,ddr,dds):
+    # Physical d/dx, d/dy as operators on the (r,s) grid, from the conformal
+    # chain rule: d/dx = (1/detJ)(A d/dr - B d/ds), d/dy = (1/detJ)(B d/dr + A d/ds).
     x_derivative = jac_inv@A_diag@ddr - jac_inv@B_diag@dds
     y_derivative = jac_inv@B_diag@ddr + jac_inv@A_diag@dds
     return x_derivative,y_derivative
 def second_derivative_operators(A_diag, B_diag, jac_inv, ddr, dds, ddr2, dds2,drs):
+    """Physical 2nd-derivative operators d2/dx2, d2/dy2, d2/dxdy on the (r,s) grid.
+
+    Each is the chain rule applied twice: three terms per operator from
+    differentiating the metric fields (A, B, 1/detJ) and the base stencils.
+    Provided for diagnostics / alternative force evaluations; the main solver
+    uses the transformed Laplacian directly.
+    """
     # Extract coefficient fields as vectors
     A = A_diag.diagonal()
     B = B_diag.diagonal()
@@ -202,14 +261,29 @@ def second_derivative_operators(A_diag, B_diag, jac_inv, ddr, dds, ddr2, dds2,dr
     
     return second_xx, second_yy, second_xy
 
+# Unknowns are interleaved per node: [psi_0, omega_0, psi_1, omega_1, ...].
+# psi -> even global indices, omega -> odd. Keeps the two fields' couplings in
+# adjacent rows/cols for a tighter sparse pattern.
 def idx_psi_vec(i, j, N_r):
     return 2 * (j * N_r + i)
 
 def idx_omega_vec(i, j, N_r, N_s):
     return 2 * (j * N_r + i) + 1
 
-def assemble_newton_system_vectorized(psi, omega, dwdr, dwds, dpsidr, dpsids, detJ, 
+def assemble_newton_system_vectorized(psi, omega, dwdr, dwds, dpsidr, dpsids, detJ,
                                       rhs1, rhs2, N_r, N_s, dr, ds, Re,B,A,angle_of_attack):
+    """Assemble the sparse Newton Jacobian A_csr and residual b for one step.
+
+    Vectorized COO assembly of the linearized system (paper Eqs. 15a-g). Six row
+    blocks:
+      Eq.1  vorticity transport, interior nodes         (Eq. 15a-b)
+      Eq.2  Poisson coupling, interior nodes            (Eq. 15c)
+      Eq.3  psi = 0        on airfoil   (Dirichlet)      (Eq. 15d)
+      Eq.4  d psi/d r = 0  on airfoil   (no penetration) (Eq. 15e)
+      Eq.5  d psi/d r = B  on far field (uniform stream) (Eq. 15f)
+      Eq.6  omega = 0      on far field (irrotational)   (Eq. 15g)
+    Solving A_csr @ delta = b gives the Newton increment (delta psi, delta omega).
+    """
     n_total = 2 * N_r * N_s
     
     # Pre-allocate lists for COO format
@@ -341,6 +415,8 @@ def assemble_newton_system_vectorized(psi, omega, dwdr, dwds, dpsidr, dpsids, de
     data_list.append(ds2_inv * np.ones_like(eq2_rows, dtype=np.float64))  # was: inv_detJ * ds2_inv
 
 # --- Omega coefficient (1 per equation) ---
+    # Poisson row multiplied through by detJ (so the coefficient is detJ, not 1):
+    # avoids dividing by the tiny detJ near the trailing-edge cusp
     rows_list.append(eq2_rows)
     cols_list.append(idx_omega_vec(ii_flat, jj_flat, N_r, N_s))
     data_list.append(detJ[flat_idx])  # was: np.ones_like(eq2_rows, dtype=np.float64)
@@ -436,7 +512,7 @@ def assemble_newton_system_vectorized(psi, omega, dwdr, dwds, dpsidr, dpsids, de
     all_cols = np.concatenate(cols_list)
     all_data = np.concatenate(data_list)
     
-    # Build COO matrix and convert to CSR
+    # assemble from COO triplets; CSC is the format splu() wants for the solve
     A_coo = coo_matrix((all_data, (all_rows, all_cols)), shape=(n_total, n_total))
     A_csr = A_coo.tocsc()
     

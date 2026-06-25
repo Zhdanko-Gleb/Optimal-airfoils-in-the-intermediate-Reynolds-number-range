@@ -1,3 +1,8 @@
+"""
+CST (Class-Shape Transformation) airfoil parametrisation: a class function times
+a Bernstein-polynomial shape series defines the camber and thickness curves.
+Includes symbolic (sympy) helpers.
+"""
 import numpy as np
 from scipy.integrate import trapezoid as trapz
 from matplotlib import pyplot as plt

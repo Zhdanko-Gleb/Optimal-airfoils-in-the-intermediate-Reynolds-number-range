@@ -1,3 +1,7 @@
+"""
+Adapted copy of SolverCode/forces_new.py for the Wegmann/CST pipeline; see
+SolverCode/ for the documented reference version. Only the geometry input differs.
+"""
 import numpy as np
 from scipy.integrate import cumulative_trapezoid
 

@@ -1,3 +1,8 @@
+"""
+Visualize a converged solution: streamfunction, velocity magnitude, surface
+pressure difference (delta Cp), and vorticity. As a script, loads a saved
+psi/omega solution and renders the 4-panel figure.
+"""
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import interpolate
@@ -6,6 +11,10 @@ from forces_new import calculate_forces_mizumoto
 
 
 def plot_everything(mapped_z, psi, omega, u_mag, p_surface, N_s, N_r, inner_boundary, path=None, Re=100):
+    """Render the 2x2 diagnostic figure for one solution (streamfunction,
+    velocity magnitude, upper/lower surface delta Cp, vorticity). Saves a PDF if
+    `path` is given, otherwise shows interactively.
+    """
     x = mapped_z[inner_boundary].real
     fig, ((ax2, ax4), (ax3, ax1)) = plt.subplots(2, 2, figsize=(12, 12))
     
@@ -149,8 +158,10 @@ angle_of_attack = -0.113446
 Re = 3000
 detJ, dr, ds, mapped_z,ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega,A,B = initialise(
             N_r, N_s, Re, r_max, s_max, shift_x, shift_y, k, angle_of_attack)
-psi = np.load(f'/Users/gz/Documents/Papers/LowReynoldsDesign/validation_unsteady/Results_3000_450_600_0.9949365763261822_-0.113446_3.0/Re_3000/psi_solution_450_600_0_0.10050378152592121_0.9949365763261822_3000.npy')
-omega = np.load(f'/Users/gz/Documents/Papers/LowReynoldsDesign/validation_unsteady/Results_3000_450_600_0.9949365763261822_-0.113446_3.0/Re_3000/omega_solution_450_600_0_0.10050378152592121_0.9949365763261822_3000.npy')
+# Example: load and plot a saved solution. EDIT these absolute np.load paths to
+# your own Results_* folder before running.
+psi = np.load(f'/Results_3000_450_600_0.9949365763261822_-0.113446_3.0/Re_3000/psi_solution_450_600_0_0.10050378152592121_0.9949365763261822_3000.npy')
+omega = np.load(f'Results_3000_450_600_0.9949365763261822_-0.113446_3.0/Re_3000/omega_solution_450_600_0_0.10050378152592121_0.9949365763261822_3000.npy')
 dpsidr = ddr @ psi
 dpsids = dds @ psi
 u_mag_squared = (dpsidr**2 + dpsids**2) / detJ  # Element-wise operations

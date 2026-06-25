@@ -1,3 +1,8 @@
+"""
+Parallel parameter-sweep driver: builds the Cartesian product of the camber /
+position / thickness / TE-shape / angle ranges and runs the NS solver on each
+combination across worker processes, logging to CSV.
+"""
 import numpy as np
 from itertools import product as iterproduct
 from concurrent.futures import ProcessPoolExecutor, as_completed

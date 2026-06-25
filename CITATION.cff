@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "Optimal airfoils in the intermediate Reynolds number range"
+authors:
+  - family-names: Zhdanko
+    given-names: Gleb
+    affiliation: "Center for Materials Technologies, Skolkovo Institute of Science and Technology"
+  - family-names: Kolomenskiy
+    given-names: Dmitry
+    affiliation: "Center for Materials Technologies, Skolkovo Institute of Science and Technology"
+year: 2026
+identifiers:
+  - type: doi
+    value: 10.48550/arXiv.2605.19468
+    description: arXiv preprint (v2)
+preferred-citation:
+  type: article
+  title: "Optimal airfoils in the intermediate Reynolds number range"
+  authors:
+    - family-names: Zhdanko
+      given-names: Gleb
+    - family-names: Kolomenskiy
+      given-names: Dmitry
+  year: 2026
+  notes: "Preprint; under review at Journal of Fluid Mechanics."
+  identifiers:
+    - type: doi
+      value: 10.48550/arXiv.2605.19468
+      description: arXiv preprint (v2)
+  url: "https://arxiv.org/abs/2605.19468"

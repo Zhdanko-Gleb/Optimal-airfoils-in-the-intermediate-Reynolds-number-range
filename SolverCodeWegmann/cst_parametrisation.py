@@ -1,3 +1,8 @@
+"""
+Interactive CST airfoil explorer: the same Bernstein shape-function
+parametrisation as parametrisation.py, wrapped in a Matplotlib slider GUI for
+tuning coefficients by hand.
+"""
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.widgets import Slider, Button
