@@ -11,3 +11,4 @@
 *.svg
 *.png
 *.bbl
+__pycache__
