@@ -345,21 +345,15 @@ def run_solver_multi_level_adaptive(shift_x, shift_y, k, N_r=412, N_s=356, Re=10
 
 if __name__ == "__main__":
 
-    # Example run. The thickness parameter A sets the circle shift via
-    # shift_y = sqrt(A/(2-A)) (the inverse of Eq. 12) and k = sqrt(1-shift_y^2)
+    # Example run.
     # - eps, i.e. the zero-thickness Joukowski limit. angle_of_attack is in radians.
     r_max = 3
     s_max = 3.29
     N_r = 450
     N_s = int(4*N_r /3)
     shift_x = 0
-# shift_y = 0
-    A =  0.025000
-    shift_y = np.sqrt(A/(2-A))
+    shift_y = 0.1
     k = np.sqrt(1-shift_y**2) - 1e-7
-    # shift_y = 0.3
-    # shift_x = -0.1
-    # k = 0.85
     angle_of_attack = -0.139626
     Re = 1000
     target_value = run_solver_multi_level_adaptive(A_param = A, C_param= angle_of_attack,

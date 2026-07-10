@@ -147,13 +147,8 @@ Re_looking = 3000
 
 
 shift_x = 0
-# shift_y = 0
-A =  0.020000
-shift_y = np.sqrt(A/(2-A))
+shift_y = 0.1
 k = np.sqrt(1-shift_y**2) - 1e-7
-# shift_y = 0.3
-# shift_x = -0.1
-# k = 0.85
 angle_of_attack = -0.113446 
 Re = 3000
 detJ, dr, ds, mapped_z,ddr, dds, Laplace, jac_inv, inner_boundary, psi, omega,A,B = initialise(
